@@ -36,6 +36,9 @@ COLORS = {
     'Lava':        (1.00, 0.22, 0.02, 0.3),
     'Blood':       (0.45, 0.02, 0.03, 0.6),
     'Marker':      (1.00, 0.08, 0.05, 0.3),
+    # NPCs
+    'Skin':        (0.92, 0.66, 0.48, 0.8),
+    'White':       (0.95, 0.95, 0.95, 0.5),
 }
 
 
@@ -736,14 +739,134 @@ def build_atmosphere():
     ppv(-4800, (45, 90, 30), (1.0, 1.0, 1.0, 1), (1.03, 1.01, 0.96, 1), (1.0, 1.0, 1.0, 1), 0.0, 'PPV_Kingdom')
 
 
-def finish_level():
+# ---------------------------------------------------------------- NPCs with dialogue
+POI_CLASS = '/Game/AAA_Project/60_Environment/Blueprints/BP_DialoguePOI'
+# key, (x, y), body, hat, yaw (facing), number of lines. The lines are rows NPC_<key>_1..N of DT_DialogueInfo
+# (/Game/AAA_Project/40_UI/Dialogue/Data): edit the texts and speaker names there. Talk with Enter; each press shows
+# the next row.
+NPCS = [
+    ('Puits', (-3330, -1390), 'RoofBlue', 'Stone', 200, 4),
+    ('Fermier', (-3000, 380), 'Wheat', 'Wood', 0, 4),
+    ('Meunier', (-2250, -2880), 'Wall', 'RoofRed', 220, 3),
+    ('Pecheur', (-2700, 2700), 'RoofBlue', 'Wheat', 20, 3),
+    ('GardeRoyal', (-4130, 1480), 'RoofBlue', 'Gold', 90, 4),
+    ('Bertrand', (-1700, -980), 'RoofBlue', 'Stone', 0, 4),
+    ('Ermite', (-4430, -4470), 'Crop', 'Wood', -45, 4),
+    ('Squelette', (1700, -2760), 'Bone', 'Purple', 200, 3),
+    ('Damne', (1750, -1520), 'Purple', 'Bone', 180, 3),
+]
+
+
+def npc_figure(b, x, y, body, hat, yaw, folder):
+    """Little villager: body, head, hat, eyes, and a floating speech bubble so the player spots who talks."""
+    r = math.radians(yaw)
+    b.cylinder(x, y, 0, 36, 60, body, folder)
+    b.ball(x, y, 56, 32, 'Bone' if body == 'Bone' else 'Skin', folder)
+    b.cone_(x, y, 82, 36, 26, hat, folder, coll=False)
+    for s in (-1, 1):
+        b.ball(x + math.cos(r) * 14 - math.sin(r) * 6 * s, y + math.sin(r) * 14 + math.cos(r) * 6 * s, 70, 5,
+               'AshDark', folder)
+    b.ball(x, y, 140, 34, 'White', folder)
+    b.cone_(x + 6, y, 120, 12, 16, 'White', folder, coll=False, pitch=180)
+    b.place(b.cube, (x, y, 60), yaw, (0.4, 0.4, 1.2), None, folder, None, True, hidden=True)
+
+
+def reserve_npcs():
+    for _, (x, y), *_ in NPCS:
+        excl_circle(x, y, 200)
+
+
+def build_npcs(b):
+    F = 'Overworld/POI/NPCs'
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    cls = unreal.EditorAssetLibrary.load_blueprint_class(POI_CLASS)
+    for key, (x, y), body, hat, yaw, n in NPCS:
+        npc_figure(b, x, y, body, hat, yaw, F)
+        a = ees.spawn_actor_from_class(cls, unreal.Vector(x, y, 60), unreal.Rotator(0, 0, yaw))
+        a.set_editor_property('DialogueRows', ['NPC_%s_%d' % (key, i + 1) for i in range(n)])
+        a.set_actor_label('POI_Talk_' + key)
+        a.set_folder_path(F)
+
+
+# ---------------------------------------------------------------- tree collision
+TREE_BLOCK_FOLDER = 'Overworld/Blockers/Trees'
+
+
+def add_tree_blockers(b):
+    """KayKit trees have no simple collision: put an invisible box on each trunk so the player walks around
+    trees instead of through them. Edge trees sit outside the world bounds and are skipped."""
     ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     for a in ees.get_all_level_actors():
-        cn = a.get_class().get_name()
-        if cn == 'PlayerStart':
-            a.set_actor_location(unreal.Vector(-4800, -1200, 100), False, False)
-            a.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
-        if cn == 'DirectionalLight':
+        if str(a.get_folder_path()) == TREE_BLOCK_FOLDER:
+            ees.destroy_actor(a)
+    n = 0
+    for a in ees.get_all_level_actors():
+        if not isinstance(a, unreal.StaticMeshActor):
+            continue
+        folder = str(a.get_folder_path())
+        if not folder.startswith('Overworld') or folder.endswith('/Edge'):
+            continue
+        m = a.static_mesh_component.static_mesh
+        if m is None or not m.get_name().startswith('Tree'):
+            continue
+        bb = m.get_bounding_box()
+        width = min(bb.max.x - bb.min.x, bb.max.y - bb.min.y) * a.get_actor_scale3d().x
+        d = max(34.0, width * (0.6 if 'Bare' in m.get_name() else 0.45))
+        p = a.get_actor_location()
+        # engine Cylinder has no simple collision, so the trunk blocker is a box
+        b.place(b.cube, (p.x, p.y, p.z + 200), a.get_actor_rotation().yaw, (d / 100.0, d / 100.0, 4.0), None,
+                TREE_BLOCK_FOLDER, None, True,
+                hidden=True)
+        n += 1
+    print('tree blockers', n)
+
+
+def run_extras():
+    """Adds only the NPCs and tree collision to the current L_Level01, without rebuilding the rest.
+    Run with the file's final run() call stripped."""
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for a in ees.get_all_level_actors():
+        if str(a.get_folder_path()).startswith('Overworld/POI/NPCs'):
+            ees.destroy_actor(a)
+    b = Builder(make_mats())
+    build_npcs(b)
+    add_tree_blockers(b)
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+
+
+# Where the player comes back after a fight: BP_CombatScenario.ReturnPortal opens L_Level01 with the URL
+# portal "#<tag>", and the engine spawns the player on the PlayerStart whose PlayerStartTag matches.
+RETURN_STARTS = [
+    # tag, location, yaw: Kingdom side of the frontier bridge, facing it
+    ('FrontierBridge', (river_x(BRIDGE_Y) - 750.0, BRIDGE_Y, 100.0), 0.0),
+]
+
+
+def place_starts():
+    """The new-game start is tagged DefaultStart (GM_Exploration.ChoosePlayerStart picks it when no portal is
+    given); return starts live in the Overworld folder and are rebuilt with the map."""
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for a in ees.get_all_level_actors():
+        if a.get_class().get_name() != 'PlayerStart':
+            continue
+        if str(a.get_folder_path()).startswith('Overworld'):
+            ees.destroy_actor(a)
+            continue
+        a.set_actor_location(unreal.Vector(-4800, -1200, 100), False, False)
+        a.set_actor_rotation(unreal.Rotator(0, 0, 0), False)
+        a.set_editor_property('tags', ['DefaultStart'])
+    for tag, loc, yaw in RETURN_STARTS:
+        s = ees.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(*loc), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+        s.set_editor_property('player_start_tag', tag)
+        s.set_actor_label('PlayerStart_Return_' + tag)
+        s.set_folder_path('Overworld/Starts')
+
+
+def finish_level():
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    place_starts()
+    for a in ees.get_all_level_actors():
+        if a.get_class().get_name() == 'DirectionalLight':
             a.set_actor_rotation(unreal.Rotator(roll=0, pitch=-52, yaw=35), False)
 
 
@@ -769,11 +892,14 @@ def run():
     build_graveyard(b)
     build_fortress(b)
     excl_circle(-4800, -1200, 250)
+    reserve_npcs()
     build_ground(b)
     build_lava_and_mountains(b)
     build_forest(b)
     build_dead_forest(b)
     build_kingdom_scatter(b)
+    build_npcs(b)
+    add_tree_blockers(b)
     build_atmosphere()
     finish_level()
     print('spawned', b.count)

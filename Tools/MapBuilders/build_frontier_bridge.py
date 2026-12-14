@@ -346,6 +346,8 @@ def setup_level():
             a.set_actor_location(unreal.Vector(0, -1500, 50), False, False)
             a.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=90), False)
         if cn == 'BP_CombatScenario_C':
+            # back in L_Level01 the player reappears on the PlayerStart tagged FrontierBridge (see build_overworld)
+            a.set_editor_property('ReturnPortal', 'FrontierBridge')
             # Team 0 (warriors) south of the bridge, Team 1 (rangers) north, one of them on the ledge
             ud = a.get_editor_property('UnitsData')
             txt = ud.export_text()
