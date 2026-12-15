@@ -244,6 +244,21 @@ def campfire(b, ix, iy, folder, color=(1.0, 0.45, 0.1)):
     b.modifier(ix, iy, TT.OBSTACLE)
 
 
+CATAPULT_CLASS = '/Game/AAA_Project/00_Core/Combat/BP_CombatCatapult.BP_CombatCatapult_C'
+
+
+def catapult(b, ix, iy, folder):
+    """The player's catapult (one shot per combat, see BP_CombatCatapult): stands on an obstacle tile behind
+    the Kingdom line, aimed at the enemy (+Y). Clicking it selects the Catapult spell."""
+    x, y = tile(ix, iy)
+    a = b.ees.spawn_actor_from_class(unreal.load_class(None, CATAPULT_CLASS), unreal.Vector(x, y, -3),
+                                     unreal.Rotator(roll=0, pitch=0, yaw=90))
+    a.set_actor_scale3d(unreal.Vector(0.8, 0.8, 0.8))
+    a.set_actor_label('CombatCatapult')
+    a.set_folder_path(ROOT + '/' + folder)
+    b.modifier(ix, iy, TT.OBSTACLE)
+
+
 def cost_patch(b, tiles, tile_type, folder, kind):
     for (ix, iy) in tiles:
         x, y = tile(ix, iy)
@@ -272,6 +287,7 @@ def build_kingdom_side(b):
     for (ix, iy) in [(0, 0), (1, 4), (18, 2), (19, 6), (0, 7)]:
         tree(b, ix, iy, False, F)
     cost_patch(b, [(16, 4), (17, 4), (16, 5), (17, 5)], TT.DOUBLE_COST, F + '/TallGrass', 'grass')
+    catapult(b, 7, 2, F)
     # flowers and grass (no gameplay effect)
     for _ in range(60):
         x, y = random.uniform(-1950, 1950), random.uniform(-1950, -260)
@@ -381,7 +397,8 @@ def clear():
         cn = a.get_class().get_name()
         if not a.get_outermost().get_name().endswith('/L_Combat_FrontierBridge'):
             continue  # never touch the shared streamed sublevels (L_Lighting)
-        if cn in ('StaticMeshActor', 'BP_GridModifier_C') or str(a.get_folder_path()).startswith(ROOT):
+        if cn in ('StaticMeshActor', 'BP_GridModifier_C', 'BP_CombatCatapult_C') or \
+                str(a.get_folder_path()).startswith(ROOT):
             ees.destroy_actor(a)
             n += 1
     print('removed', n)

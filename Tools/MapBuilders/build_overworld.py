@@ -770,6 +770,10 @@ NPCS = [
     ('Squelette', (1700, -2760), 'Bone', 'Purple', 200, 3),
     ('Damne', (1750, -1520), 'Purple', 'Bone', 180, 3),
 ]
+# Flag an NPC gives once its last line is shown (BP_DialoguePOI.FlagOnTalk, stored in BP_GameInstance).
+NPC_FLAGS = {
+    'Bertrand': 'Talk_Bertrand',
+}
 
 
 def npc_figure(b, x, y, body, hat, yaw, folder):
@@ -799,6 +803,8 @@ def build_npcs(b):
         npc_figure(b, x, y, body, hat, yaw, F)
         a = ees.spawn_actor_from_class(cls, unreal.Vector(x, y, 60), unreal.Rotator(0, 0, yaw))
         a.set_editor_property('DialogueRows', ['NPC_%s_%d' % (key, i + 1) for i in range(n)])
+        if key in NPC_FLAGS:
+            a.set_editor_property('FlagOnTalk', NPC_FLAGS[key])
         a.set_actor_label('POI_Talk_' + key)
         a.set_folder_path(F)
 
@@ -849,11 +855,77 @@ def run_extras():
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 
 
+# ---------------------------------------------------------------- flags: bridge gate and castle door
+GATE_CLASS = '/Game/AAA_Project/60_Environment/Blueprints/BP_FlagGate'
+PORTAL_CLASS = '/Game/AAA_Project/60_Environment/Blueprints/BP_LevelPortal'
+CASTLE_MAP = 'L_Castle'   # BP_LevelPortal.LevelName
+FLAGS_FOLDER = 'Overworld/Flags'
+# The bridge opens once Bertrand has vouched for the player and the king has signed the order (L_Castle).
+BRIDGE_REQUIRED = ['Talk_Bertrand', 'Castle_Unlocked']
+
+
+def build_flags(b):
+    """Barricade on the frontier bridge held by a sergeant (BP_FlagGate), and a door into L_Castle at the
+    miniature castle gate (BP_LevelPortal)."""
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    F = FLAGS_FOLDER
+    xc = river_x(BRIDGE_Y)
+    # barricade over the water, on the Kingdom half of the bridge: two crossed-beam frames + rope
+    bx = xc - RIVER_HALF + 70
+    barrier = []
+    for k in (-1, 1):
+        for s in (-1, 1):
+            barrier.append(b.box(bx + k * 22, BRIDGE_Y + s * 55, 10, 12, 12, 130, 'Wood', 0, F, coll=False,
+                                 roll=s * 30 * k))
+    barrier.append(b.box(bx, BRIDGE_Y, 70, 12, 240, 12, 'Wood', 0, F, coll=False))
+    barrier.append(b.box(bx, BRIDGE_Y, 40, 6, 240, 6, 'RoofRed', 0, F, coll=False))
+    barrier.append(b.blocker(bx, BRIDGE_Y, 60, 320, folder=F))
+    # sergeant on the bank, beside the bridge, facing it
+    gx, gy = xc - 410, BRIDGE_Y - 190
+    npc_figure(b, gx, gy, 'RoofBlue', 'RoofRed', 90, F)
+    g = ees.spawn_actor_from_class(unreal.EditorAssetLibrary.load_blueprint_class(GATE_CLASS),
+                                   unreal.Vector(gx, gy, 60), unreal.Rotator(0, 0, 90))
+    g.set_editor_property('DialogueRows', ['Gate_Pont_1', 'Gate_Pont_2', 'Gate_Pont_3'])
+    g.set_editor_property('OpenedDialogueRows', ['Gate_PontOuvert_1', 'Gate_PontOuvert_2'])
+    g.set_editor_property('RequiredFlags', BRIDGE_REQUIRED)
+    g.set_editor_property('BarrierActors', barrier)
+    g.set_actor_label('Gate_FrontierBridge')
+    g.set_folder_path(F)
+    # door into the full-scale castle, in the gate of the miniature one
+    p = ees.spawn_actor_from_class(unreal.EditorAssetLibrary.load_blueprint_class(PORTAL_CLASS),
+                                   unreal.Vector(-4350, 2150, 150), unreal.Rotator(0, 0, 0))
+    p.set_editor_property('LevelName', CASTLE_MAP)
+    p.set_editor_property('PortalTag', 'FromOverworld')
+    p.set_editor_property('NeedsInteract', True)    # stand at the miniature gate and press Enter
+    p.get_component_by_class(unreal.BoxComponent).set_box_extent(unreal.Vector(120, 50, 120))
+    p.set_actor_label('Portal_Castle')
+    p.set_folder_path(F)
+
+
+def run_flags():
+    """Adds only the flag gate, castle door, NPC flags and return starts to the current L_Level01.
+    Run with the file's final run() call stripped."""
+    ees = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for a in ees.get_all_level_actors():
+        if str(a.get_folder_path()).startswith(FLAGS_FOLDER):
+            ees.destroy_actor(a)
+    for a in ees.get_all_level_actors():
+        label = a.get_actor_label()
+        if label.startswith('POI_Talk_') and label[9:] in NPC_FLAGS:
+            a.set_editor_property('FlagOnTalk', NPC_FLAGS[label[9:]])
+    b = Builder(make_mats())
+    build_flags(b)
+    place_starts()
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+
+
 # Where the player comes back after a fight: BP_CombatScenario.ReturnPortal opens L_Level01 with the URL
 # portal "#<tag>", and the engine spawns the player on the PlayerStart whose PlayerStartTag matches.
 RETURN_STARTS = [
     # tag, location, yaw: Kingdom side of the frontier bridge, facing it
     ('FrontierBridge', (river_x(BRIDGE_Y) - 750.0, BRIDGE_Y, 100.0), 0.0),
+    # back from L_Castle: in front of the miniature castle gate, facing away from it
+    ('Castle', (-4350.0, 1880.0, 150.0), 0.0),
 ]
 
 
@@ -915,6 +987,7 @@ def run():
     build_kingdom_scatter(b)
     build_npcs(b)
     add_tree_blockers(b)
+    build_flags(b)
     build_atmosphere()
     finish_level()
     print('spawned', b.count)
