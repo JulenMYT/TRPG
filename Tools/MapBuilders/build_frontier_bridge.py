@@ -364,6 +364,9 @@ def setup_level():
         if cn == 'BP_CombatScenario_C':
             # back in L_Level01 the player reappears on the PlayerStart tagged FrontierBridge (see build_overworld)
             a.set_editor_property('ReturnPortal', 'FrontierBridge')
+            # the player recruits up to 4 units before the fight (WBP_Recruit); they appear on these tiles
+            a.set_editor_property('DeploySlots', [unreal.IntPoint(9, 4), unreal.IntPoint(11, 4),
+                                                  unreal.IntPoint(8, 3), unreal.IntPoint(12, 3)])
             # Team 0 (warriors) south of the bridge, Team 1 (rangers) north, one of them on the ledge
             ud = a.get_editor_property('UnitsData')
             txt = ud.export_text()
