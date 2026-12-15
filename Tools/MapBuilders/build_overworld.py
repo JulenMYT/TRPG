@@ -737,6 +737,21 @@ def build_atmosphere():
     # default brush is 200uu: scale 45 -> 9000uu
     ppv(4800, (45, 90, 30), (0.55, 0.5, 0.65, 1), (0.92, 0.85, 1.0, 1), (1.12, 1.12, 1.12, 1), -0.35, 'PPV_Damned')
     ppv(-4800, (45, 90, 30), (1.0, 1.0, 1.0, 1), (1.03, 1.01, 0.96, 1), (1.0, 1.0, 1.0, 1), 0.0, 'PPV_Kingdom')
+    # light "small planet" look: M_PP_Globe bulges the centre of the image and bends straight lines
+    # near the edges. Done on the image because the flat ground pieces are too coarse to bend in 3D.
+    # Its Strength parameter sets how much.
+    g = ees.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 500))
+    g.set_editor_property('unbound', True)
+    st = g.get_editor_property('settings')
+    blend = unreal.WeightedBlendable()
+    blend.set_editor_property('weight', 1.0)
+    blend.set_editor_property('object', unreal.load_asset('/Game/AAA_Project/60_Environment/Materials/PostProcess/M_PP_Globe'))
+    wb = unreal.WeightedBlendables()
+    wb.set_editor_property('array', [blend])
+    st.set_editor_property('weighted_blendables', wb)
+    g.set_editor_property('settings', st)
+    g.set_actor_label('PP_Globe')
+    g.set_folder_path(F)
 
 
 # ---------------------------------------------------------------- NPCs with dialogue
