@@ -182,6 +182,36 @@ def build_ledge(b):
         b.kk(random.choice(['Rock_3_A', 'Rock_3_C', 'Rock_3_G']), x, y, 0, random.uniform(0.9, 1.3), F)
 
 
+def plateau(b, x0, x1, y0, y1, level, side, top, folder):
+    """Raised walkable block over tiles X=x0..x1, Y=y0..y1 (inclusive), `level` grid steps (100uu) high.
+    Its top sits 3uu under the level like the ledge, so the grid's ground trace snaps the tiles to that level."""
+    ax, ay = tile(x0, y0)
+    bx, by = tile(x1, y1)
+    cx, cy = (ax + bx) / 2, (ay + by) / 2
+    sx, sy = (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE
+    h = level * 100.0
+    b.box(cx, cy, -103, sx, sy, h + 100, side, folder, ground=True)
+    b.box(cx, cy, h - 3, sx - 10, sy - 10, 1.5, top, folder, shadow=False)
+    for _ in range(int((sx + sy) / 200)):
+        on_x = random.random() < 0.5
+        x = random.uniform(cx - sx / 2, cx + sx / 2) if on_x else cx + random.choice((-1, 1)) * sx / 2
+        y = cy + random.choice((-1, 1)) * sy / 2 if on_x else random.uniform(cy - sy / 2, cy + sy / 2)
+        b.kk(random.choice(['Rock_1_A', 'Rock_1_F', 'Rock_2_B', 'Rock_3_C']), x, y, h - 40,
+             random.uniform(0.8, 1.2), folder)
+
+
+def build_heights(b):
+    """Relief that makes height matter (line of sight over walls, melee limited to 1 level of difference).
+    Never under a start tile (deploy slots 8..12 x 3..4, enemies at (5,15) on the ledge and (15,17))."""
+    # Kingdom: a two-step hill on the west flank and a rocky knoll east of the road
+    plateau(b, 1, 4, 5, 6, 1, 'Cliff', 'Grass', 'Heights/KingdomHill')
+    plateau(b, 2, 3, 6, 6, 2, 'Cliff', 'GrassLight', 'Heights/KingdomHill')
+    plateau(b, 13, 14, 5, 6, 1, 'Stone', 'Grass', 'Heights/KingdomKnoll')
+    # Damned: a lookout behind the ledge's ranger and a mound on the east flank
+    plateau(b, 4, 5, 16, 16, 2, 'RockDark', 'AshDark', 'Heights/DamnedLookout')
+    plateau(b, 16, 18, 13, 14, 1, 'RockDark', 'Ash', 'Heights/DamnedMound')
+
+
 # ------------------------------------------------------------------ props (one tile each)
 def tent(b, ix, iy, mat, trim, folder):
     x, y = tile(ix, iy)
@@ -419,6 +449,7 @@ def run():
     build_bridge(b)
     build_ford(b)
     build_ledge(b)
+    build_heights(b)
     build_kingdom_side(b)
     build_damned_side(b)
     build_surroundings(b)
